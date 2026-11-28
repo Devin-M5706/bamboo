@@ -10,6 +10,15 @@ Most tools in this category generate application text live, at submit time. That
 moment where a fabricated detail becomes permanent — in writing, under your name, at an
 employer you may interview with six weeks later.
 
+Recruiters are already seeing it. An engineering university recruiter, on applications
+reviewed in November 2026:
+
+<img width="560" alt="LinkedIn post from a university recruiter: AI auto-apply tools are answering &quot;Why are you interested in Duolingo?&quot; with resume bullets, submitting answers that make zero sense" src="docs/evidence/recruiter-auto-apply-post.png" />
+
+The failure in that post, a resume bullet pasted into a "why us" question, is a matching
+bug as much as a generation bug. bamboo treats both as refusals: a question with no matching
+answer returns nothing, and an answer that can't be traced to the ledger never gets filled.
+
 bamboo moves the writing earlier. You write your answers once, offline, and edit them until
 each is true. The validator then checks that every number and proper noun in an answer
 appears in the ledger facts that answer names. Apply time is pure retrieval: no model in the
