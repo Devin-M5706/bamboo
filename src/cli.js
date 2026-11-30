@@ -4,10 +4,8 @@ import { ANSWERS_FILE, BOARDS_FILE, DRY_RUN_DEFAULT, LEDGER_EXAMPLE, LEDGER_FILE
 import { mine } from './miner.js';
 import { pollOnce } from './poll.js';
 import { loadLedger } from './ledger.js';
-import { loadAnswers } from './answers.js';
-import { validateBank } from './validator.js';
 import { survey } from './survey.js';
-import { RULES } from './selects.js';
+import { binDirFor, firstRunState, hasConfig, onPath, readiness } from './firstrun.js';
 import { bootstrap, ensureHome, homeStatus } from './home.js';
 import { findEngineers, linkedinSearches } from './contacts.js';
 import { hero } from './ui/banner.js';
@@ -67,8 +65,9 @@ async function cmdWatch() {
 /** Preflight. Refuses to call anything ready until the ledger and bank actually hold up. */
 async function cmdCheck() {
   let failed = false;
+  const r = await readiness();
 
-  const ledger = await loadLedger();
+  const { ledger } = r;
   if (ledger.empty) {
     console.log(`LEDGER   empty -- write ${LEDGER_FILE} before going live`);
     console.log(`         template: ${LEDGER_EXAMPLE}`);
@@ -81,12 +80,12 @@ async function cmdCheck() {
     console.log(`LEDGER   ${ledger.facts.length} facts, valid`);
   }
 
-  const bank = await loadAnswers();
+  const { bank } = r;
   if (!bank.ok) {
     console.log(`ANSWERS  missing -- ${bank.error}`);
     failed = true;
   } else {
-    const v = validateBank(bank.answers, ledger.facts);
+    const v = r.answers;
     console.log(`ANSWERS  ${v.total} entries, ${v.refused} refused`);
     for (const r of v.results.filter((x) => x.refused)) {
       console.log(`         REFUSED ${r.key}: ${r.reason}`);
@@ -98,21 +97,16 @@ async function cmdCheck() {
 
   // Dropdowns are answered from typed profile fields. An unset field is not a bug, but
   // it does mean the tool will refuse that question on every form that asks it.
-  const prof = ledger.profile ?? {};
-  const missing = RULES.map((r) => r.from).filter((f) => prof[f] === undefined || prof[f] === null || prof[f] === '');
-  console.log(`DROPDOWN ${RULES.length - missing.length}/${RULES.length} profile fields set`);
-  if (missing.length) {
-    console.log(`         unset (these questions will be refused): ${missing.join(', ')}`);
+  const { dropdowns } = r;
+  console.log(`DROPDOWN ${dropdowns.set}/${dropdowns.total} profile fields set`);
+  if (dropdowns.unset.length) {
+    console.log(`         unset (these questions will be refused): ${dropdowns.unset.join(', ')}`);
   }
 
-  const queue = JSON.parse(await fs.readFile(QUEUE_FILE, 'utf8').catch(() => '{"items":[]}'));
-  const pending = queue.items.filter((i) => i.status === 'pending');
-  console.log(`QUEUE    ${pending.length} pending of ${queue.items.length}`);
+  console.log(`QUEUE    ${r.queue.pending} pending of ${r.queue.total}`);
 
-  const lags = queue.items.map((i) => i.detectionLagMs).filter((x) => x != null);
-  if (lags.length) {
-    lags.sort((a, b) => a - b);
-    console.log(`LATENCY  median detection lag ${dur(lags[Math.floor(lags.length / 2)])} (n=${lags.length})`);
+  if (r.medianLagMs != null) {
+    console.log(`LATENCY  median detection lag ${dur(r.medianLagMs)} (n=${r.lagSamples})`);
   }
 
   console.log(`SUBMIT   ${DRY_RUN_DEFAULT ? 'DRY RUN (nothing will be submitted)' : 'LIVE'}`);
@@ -159,6 +153,16 @@ function showBanner() {
  * overwrites a file that already exists.
  */
 async function cmdSetup() {
+  await printBootstrap();
+  printNext('bamboo init', 'to answer the questions real forms ask');
+}
+
+function printNext(command, why) {
+  console.log(`  ${paint('next', PALETTE.faint)}  ${paint(command, PALETTE.orange)} ${paint(why, PALETTE.muted)}`);
+  console.log('');
+}
+
+async function printBootstrap() {
   const { home, moved, created, skipped } = await bootstrap();
   console.log('');
   console.log(`  ${paint('✓', PALETTE.mint)} ${paint('home', PALETTE.muted)}  ${paint(home, PALETTE.text)}`);
@@ -172,13 +176,66 @@ async function cmdSetup() {
     console.log(`  ${paint('+', PALETTE.mint)} ${paint('seeded', PALETTE.muted)}  ${paint(f, PALETTE.text)}`);
   }
   console.log('');
-  console.log(
-    `  ${paint('next', PALETTE.faint)}  ${paint('bamboo init', PALETTE.orange)} ${paint(
-      'to answer the questions real forms ask',
-      PALETTE.muted,
-    )}`,
-  );
+}
+
+/**
+ * The last step of the one-line installers (install.sh / install.ps1), and safe to run
+ * by hand. Checks the runtime, bootstraps ~/.bamboo, and says whether `bamboo` will be
+ * found from a new terminal. Never touches shell profiles itself -- the installers own
+ * that, so running this twice cannot stack PATH lines.
+ */
+async function cmdInstall() {
+  const major = Number(process.versions.node.split('.')[0]);
+  if (major < 22) {
+    console.error(`  bamboo needs Node 22 or newer; this is ${process.versions.node}.`);
+    process.exitCode = 1;
+    return;
+  }
+  await printBootstrap();
+  const binDir = process.argv[1] ? binDirFor(process.argv[1]) : '';
+  const isWin = process.platform === 'win32';
+  if (binDir && !onPath(binDir)) {
+    const line = isWin
+      ? `[Environment]::SetEnvironmentVariable('Path', "$env:Path;${binDir}", 'User')`
+      : `export PATH="${binDir}:$PATH"`;
+    console.log(`  ${paint('·', PALETTE.faint)} ${paint(`${binDir} is not on PATH yet. add it with:`, PALETTE.faint)}`);
+    console.log(`    ${paint(line, PALETTE.faint)}`);
+    console.log('');
+  }
+  printNext('bamboo', 'to set up your profile');
+}
+
+/** Bare `bamboo`: walk a first run through setup, otherwise say what is blocking. */
+async function cmdDefault() {
+  const state = firstRunState({ hasConfig: await hasConfig(), isTTY: Boolean(process.stdin.isTTY && process.stdout.isTTY) });
+  showBanner();
+
+  if (state === 'hint') {
+    console.log(help());
+    console.log(`  ${paint('run bamboo in a terminal to set up', PALETTE.faint)}\n`);
+    return;
+  }
+
+  if (state === 'wizard') {
+    await printBootstrap();
+    await cmdInit();
+    return;
+  }
+
+  const r = await readiness();
+  const ledgerLine = r.ledger.empty
+    ? paint('empty', PALETTE.orange)
+    : r.ledger.ok
+      ? paint(`${r.ledger.facts.length} facts, valid`, PALETTE.mint)
+      : paint(`${r.ledger.facts.length} facts, invalid`, PALETTE.orange);
+  const dd = r.dropdowns;
+  const ddLine = paint(`${dd.set}/${dd.total} profile fields set`, dd.unset.length ? PALETTE.orange : PALETTE.mint);
   console.log('');
+  console.log(`  ${paint('ledger   ', PALETTE.faint)}${ledgerLine}`);
+  console.log(`  ${paint('dropdown ', PALETTE.faint)}${ddLine}`);
+  console.log(`  ${paint('queue    ', PALETTE.faint)}${paint(`${r.queue.pending} pending`, PALETTE.text)}`);
+  console.log('');
+  printNext(r.ready ? 'bamboo feed' : 'bamboo check', r.ready ? 'to see what is queued' : 'to see what is still blocking you');
 }
 
 /** Where everything lives on this machine. */
@@ -262,7 +319,7 @@ async function cmdContacts() {
 
 const COMMANDS = {
   setup: cmdSetup,
-  install: cmdSetup,
+  install: cmdInstall,
   where: cmdWhere,
   contacts: cmdContacts,
   init: cmdInit,
@@ -278,19 +335,23 @@ const COMMANDS = {
   help: () => Promise.resolve(console.log(help())),
 };
 
-const run = COMMANDS[cmd];
+// `bamboo --no-color` is still bare `bamboo`; only a word picks a command.
+const run =
+  cmd === '-h' || cmd === '--help'
+    ? COMMANDS.help
+    : !cmd || cmd.startsWith('-')
+      ? cmdDefault
+      : COMMANDS[cmd];
 if (!run) {
-  if (!cmd) showBanner();
   console.log(help());
   console.log(
     `  ${paint('ledger', PALETTE.faint)}   ${paint(LEDGER_FILE, PALETTE.faint)}\n` +
       `  ${paint('answers', PALETTE.faint)}  ${paint(ANSWERS_FILE, PALETTE.faint)}\n`,
   );
-  process.exit(cmd ? 1 : 0);
+  process.exit(1);
 }
 
-
 run().catch((err) => {
-  console.error(`${cmd} failed:`, err.message);
+  console.error(`${cmd ?? APP_NAME} failed:`, err.message);
   process.exit(1);
 });

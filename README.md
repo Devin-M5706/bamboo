@@ -87,15 +87,33 @@ Full docs live in [`docs/`](docs/), organised by what you are trying to do.
 
 ## Install
 
-Any machine with Node 22+ and access to this repo:
+**macOS / Linux**
 
 ```bash
-npm install -g github:Devin-M5706/bamboo
-bamboo setup     # creates ~/.bamboo and seeds it from the bundled templates
-bamboo init      # asks the questions real forms actually ask
+curl -fsSL https://raw.githubusercontent.com/Devin-M5706/bamboo/main/install.sh | bash
 ```
 
-`bamboo` then works from any terminal, any directory. To update, run the install again.
+**Windows (PowerShell)**
+
+```powershell
+irm https://raw.githubusercontent.com/Devin-M5706/bamboo/main/install.ps1 | iex
+```
+
+Then open a new terminal and run:
+
+```bash
+bamboo
+```
+
+The first run creates `~/.bamboo` and walks you through the questions real forms actually
+ask. After that, bare `bamboo` shows what is still blocking you. To update, run the
+installer again.
+
+The installer needs no sudo and no git. If Node 22+ is missing it installs it (fnm on
+macOS/Linux, winget on Windows), installs bamboo into `~/.local` (`%LOCALAPPDATA%\bamboo`
+on Windows), and adds that to your PATH if it isn't there already. Read
+[`install.sh`](install.sh) / [`install.ps1`](install.ps1) first if you'd rather; both are
+short. Already have Node 22+? `npm install -g github:Devin-M5706/bamboo && bamboo` works too.
 
 **Your data never lives inside the package.** Ledger, answers, config and runtime state all
 live in `~/.bamboo` (override with `BAMBOO_HOME`). A global install puts the code under

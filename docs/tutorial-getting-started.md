@@ -7,10 +7,9 @@ You will also see it refuse to answer a question, which is the part worth unders
 
 ## What you'll need
 
-- **Node 22 or newer** — check with `node --version`
-- **Git**
-- Access to the bamboo repository
 - A terminal. Windows Terminal, iTerm2, or anything with truecolor support
+
+That's all. The installer brings Node 22 with it if you don't already have it.
 
 No API keys, no accounts, no configuration files to write yet.
 
@@ -18,23 +17,30 @@ No API keys, no accounts, no configuration files to write yet.
 
 ## Step 1: Install it
 
-```bash
-npm install -g github:Devin-M5706/bamboo
-```
-
-Then create your data directory:
+macOS or Linux:
 
 ```bash
-bamboo setup
+curl -fsSL https://raw.githubusercontent.com/Devin-M5706/bamboo/main/install.sh | bash
 ```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/Devin-M5706/bamboo/main/install.ps1 | iex
+```
+
+The installer ends by creating your data directory:
 
 ```
   ✓ home  C:\Users\you\.bamboo
   + seeded  ledger.json
   + seeded  answers.json
 
-  next  bamboo init to answer the questions real forms ask
+  next  bamboo to set up your profile
 ```
+
+Open a new terminal so the PATH change takes effect. Running `bamboo` there for the first
+time starts the setup wizard from Step 5; press Ctrl-C to leave it for now and come back.
 
 Your data lives in `~/.bamboo`, deliberately outside the package. When you update bamboo,
 npm replaces the code and leaves your ledger alone.
