@@ -159,7 +159,11 @@ jobs:
           test -f "$BAMBOO_HOME/ledger.json"
           # idempotent: a second run adds no second PATH line
           BAMBOO_TARBALL="$tgz" bash install.sh >/dev/null
-          n=$(cat $rcs 2>/dev/null | grep -c 'added by the bamboo installer')
+          files=()
+          for f in $rcs; do
+            if [ -f "$f" ]; then files+=("$f"); fi
+          done
+          n=$(awk '/added by the bamboo installer/ { count++ } END { print count+0 }' "${files[@]}")
           [ "$n" = 1 ] || { echo "::error::expected 1 PATH line, found $n"; exit 1; }
 
       - name: Install (Windows)
