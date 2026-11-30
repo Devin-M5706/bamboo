@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-npm test                              # 108 tests, node:test, no deps, ~0.2s
+npm test                              # 125 tests, node:test, no deps, ~0.2s
 node --test test/selects.test.js      # a single file
 npm run build:ext                     # REQUIRED after editing any shared core
                                       # (validator.core.js, selects.js, matching.core.js)

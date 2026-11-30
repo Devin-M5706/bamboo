@@ -113,3 +113,69 @@ jobs:
             fi
           done
           exit $fail
+
+  installer:
+    name: one-line installer (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # ubuntu deliberately skips setup-node: it runs with whatever Node the image
+        # ships, so an image older than 22 exercises the fnm path for real.
+        include:
+          - os: ubuntu-latest
+            setup_node: false
+          - os: macos-latest
+            setup_node: true
+          - os: windows-latest
+            setup_node: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: matrix.setup_node
+        with:
+          node-version: '22'
+
+      - name: shellcheck install.sh
+        if: runner.os == 'Linux'
+        run: shellcheck install.sh
+
+      # Install from this commit, not from main: `npm pack` makes the same tarball
+      # codeload would serve, minus the files the package doesn't ship.
+      - name: Install (macOS / Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          npm pack --silent >/dev/null
+          tgz="$PWD/$(ls bamboo-*.tgz)"
+          export HOME="$RUNNER_TEMP/home" BAMBOO_HOME="$RUNNER_TEMP/bamboo-home"
+          mkdir -p "$HOME"
+          BAMBOO_TARBALL="$tgz" bash install.sh
+          # ~/.local/bin is not on this shell's PATH, so `bamboo` resolving proves the
+          # profile line the installer wrote is what makes it findable.
+          ! command -v bamboo
+          rcs="$HOME/.bashrc $HOME/.bash_profile $HOME/.zshrc $HOME/.profile"
+          bash -c 'for f in '"$rcs"'; do [ -f "$f" ] && . "$f"; done; bamboo where'
+          test -f "$BAMBOO_HOME/ledger.json"
+          # idempotent: a second run adds no second PATH line
+          BAMBOO_TARBALL="$tgz" bash install.sh >/dev/null
+          files=()
+          for f in $rcs; do
+            if [ -f "$f" ]; then files+=("$f"); fi
+          done
+          n=$(awk '/added by the bamboo installer/ { count++ } END { print count+0 }' "${files[@]}")
+          [ "$n" = 1 ] || { echo "::error::expected 1 PATH line, found $n"; exit 1; }
+
+      - name: Install (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm pack --silent | Out-Null
+          $env:BAMBOO_TARBALL = (Get-ChildItem bamboo-*.tgz).FullName
+          $env:BAMBOO_PREFIX = Join-Path $env:RUNNER_TEMP 'bamboo-bin'
+          $env:BAMBOO_HOME = Join-Path $env:RUNNER_TEMP 'bamboo-home'
+          $env:BAMBOO_NO_MODIFY_PATH = '1'
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          & (Join-Path $env:BAMBOO_PREFIX 'bamboo.cmd') where
+          if ($LASTEXITCODE -ne 0) { throw 'bamboo where failed' }
+          if (-not (Test-Path (Join-Path $env:BAMBOO_HOME 'ledger.json'))) { throw 'home was not seeded' }

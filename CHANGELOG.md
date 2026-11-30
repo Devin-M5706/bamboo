@@ -6,6 +6,14 @@ This project is pre-1.0; the CLI surface may change between minor versions.
 ## [Unreleased]
 
 ### Added
+- One-line installers: `install.sh` (macOS/Linux) and `install.ps1` (Windows). No sudo,
+  no git. They install Node 22 if it's missing (fnm / winget), put bamboo in `~/.local`
+  (`%LOCALAPPDATA%\bamboo` on Windows), and add it to PATH once. Re-running updates.
+- Bare `bamboo` is a guided first run: in a terminal with no config it runs setup and
+  the `init` wizard; once set up it shows ledger, dropdown and queue status computed by
+  the same `readiness()` that `check` prints from. Without a terminal it writes nothing.
+- `bamboo install` is its own command (it used to alias `setup`): checks the Node
+  version, bootstraps `~/.bamboo`, and says whether the command is on PATH.
 - `bamboo contacts <company>` — engineers from GitHub's public org API, plus LinkedIn
   search URLs for you to open yourself. Outreach drafts run through the same validator
   as an application.

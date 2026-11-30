@@ -25,11 +25,42 @@ already exists at the destination, so running it twice cannot lose work.
 
 Output names every file it created, migrated, or left alone.
 
-**Alias:** `bamboo install` runs the same command. Note there is deliberately no npm
-script named `install` — npm treats that name as a lifecycle hook and would run it during
-`npm install`, before the package is unpacked.
+**Related:** [install](#install), [where](#where), [Configuration reference](reference-configuration.md)
 
-**Related:** [where](#where), [Configuration reference](reference-configuration.md)
+---
+
+## (no command)
+
+```bash
+bamboo
+```
+
+| State | What happens |
+|---|---|
+| First run, in a terminal | Banner, then `setup`, then the `init` wizard. |
+| First run, not a terminal (piped, CI) | Banner and help, plus `run bamboo in a terminal to set up`. Writes nothing. |
+| Already set up | Banner, then ledger, dropdown and queue status (the same numbers `check` computes), and the next command to run. |
+
+"Set up" means `config.json` exists in your bamboo home, which `init` writes. Cancelling
+the wizard writes no config, so the next `bamboo` starts it again. A leading flag
+(`bamboo --no-color`) still counts as no command.
+
+---
+
+## install
+
+The last step of the one-line installers. Safe to run by hand.
+
+```bash
+bamboo install
+```
+
+Checks the Node version is 22 or newer, does everything `setup` does, and tells you
+if the folder holding the `bamboo` command isn't on your PATH yet, printing the exact
+line to add. It never edits shell profiles; the installer scripts do that, once.
+
+There is deliberately no npm script named `install`: npm treats that name as a lifecycle
+hook and would run it during `npm install`, before the package is unpacked.
 
 ---
 
@@ -281,7 +312,8 @@ Print the command menu.
 bamboo help
 ```
 
-Running `bamboo` with no arguments prints the banner followed by this menu.
+`bamboo -h` and `bamboo --help` do the same. Bare `bamboo` does something else; see
+[(no command)](#no-command).
 
 > `help` lists the intended command surface from the design handoff. Five of its entries —
 > `review`, `apply`, `boards`, `status`, `nap` — are not implemented yet.
@@ -294,7 +326,7 @@ These exist as npm scripts in a clone, not as `bamboo` subcommands.
 
 | Command | Does |
 |---|---|
-| `npm test` | 108 tests via `node:test`. About 1 second. |
+| `npm test` | 125 tests via `node:test`. About 1 second. |
 | `npm run build:ext` | Regenerate `extension/vendor/` from the shared cores. Required after editing `validator.core.js`, `selects.js`, or `matching.core.js`. |
 | `node scripts/capture-ui.js` | Regenerate the UI screenshots in `docs/ui/`. |
 
